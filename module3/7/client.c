@@ -287,7 +287,6 @@ int main(void)
             handle_incoming(sock);
     }
  
-    /* LEAVE клиент не шлёт: сервер увидит закрытие соединения сам */
     close(sock);
     return EXIT_SUCCESS;
 }

@@ -266,7 +266,7 @@ static void handle_accept(int lfd)
     }
 }
 
-int main(void)
+int main()
 {
     struct sigaction sa;
     memset(&sa, 0, sizeof(sa));
