@@ -18,14 +18,12 @@ int create_socket()
 
     int on = 1;
 
-    /* Разрешаем отправку на broadcast-адрес */
     if (setsockopt(sock, SOL_SOCKET, SO_BROADCAST, &on, sizeof(on)) < 0) {
         perror("setsockopt(SO_BROADCAST)");
         close(sock);
         return -1;
     }
 
-    /* Несколько клиентов на одной машине слушают один и тот же порт */
     if (setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on)) < 0) {
         perror("setsockopt(SO_REUSEADDR)");
         close(sock);
@@ -55,8 +53,8 @@ int send_message(int sock, int type, const char *text)
         text = "";
 
     int len = snprintf(buf, sizeof(buf), "%d%c%ld%c%s",
-                       type, PACKET_DELIM, (long)getpid(), PACKET_DELIM, text);
-    if (len < 0 || (size_t)len >= sizeof(buf)) {
+                       type, PACKET_DELIM, getpid(), PACKET_DELIM, text);
+    if (len < 0 || len >= sizeof(buf)) {
         errno = EMSGSIZE;
         return -1;
     }
@@ -70,7 +68,7 @@ int send_message(int sock, int type, const char *text)
         return -1;
     }
 
-    if (sendto(sock, buf, (size_t)len, 0,
+    if (sendto(sock, buf, len, 0,
                (struct sockaddr *)&dest, sizeof(dest)) < 0)
         return -1;
 
