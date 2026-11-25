@@ -86,7 +86,7 @@ int unblockmem(Mem *m)
 int writearray(Mem *m, const int *arr, int n)
 {
     ShmHeader *h = (ShmHeader *)m->shm;
-    int need = (int)sizeof(BlockHeader) + n * (int)sizeof(int);
+    int need = sizeof(BlockHeader) + n * sizeof(int);
     int result;
 
     if (blockmem(m) == -1)
