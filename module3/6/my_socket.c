@@ -109,8 +109,7 @@ int receive_message(int sock, struct chat_packet *pkt)
 
     pkt->type = type;
     pkt->sender_id = pid;
-    strncpy(pkt->text, end + 1, MAX_TEXT_LEN - 1);
-    pkt->text[MAX_TEXT_LEN - 1] = '\0';
+    snprintf(pkt->text, MAX_TEXT_LEN, "%s", end + 1);
 
     return 0;
 }
