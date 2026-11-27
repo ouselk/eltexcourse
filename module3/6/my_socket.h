@@ -3,7 +3,7 @@
 
 #include <sys/types.h>
 
-#define CHAT_PORT        5000
+#define CHAT_PORT        51000
 #define BROADCAST_ADDR   "255.255.255.255"
 #define MAX_TEXT_LEN     512
 #define MAX_PACKET_LEN   (MAX_TEXT_LEN + 32)
