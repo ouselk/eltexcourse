@@ -37,9 +37,6 @@ static int ms_to_sec_ceil(int64_t ms)
 // ---------- состояние ----------
 
 // флага занятости нет: статус всегда вычисляется из busy_until_ms и текущего времени
-typedef struct {
-    int64_t busy_until_ms;
-} driver_state_t;
 
 static int64_t ds_remaining_ms(const driver_state_t *s, int64_t now)
 {
