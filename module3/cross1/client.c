@@ -12,7 +12,6 @@
 
 #define REPLY_TIMEOUT_MS 2000
 #define STDIN_POLL_MS    200    // чтобы регулярно проверять g_stop
-#define CLOSE_REPEATS    3      // UDP ненадёжен, сервер к повторам безразличен
 
 static volatile sig_atomic_t g_stop = 0;
 
@@ -70,9 +69,7 @@ static void send_close(const client_ctx_t *c)
 {
     uint8_t payload[1];
     size_t n = proto_encode_close(payload, sizeof payload);
-
-    for (int i = 0; i < CLOSE_REPEATS; i++)
-        rawsock_send_udp(c->fd, c->server_ip, c->local_port, SERVER_PORT,
+    rawsock_send_udp(c->fd, c->server_ip, c->local_port, SERVER_PORT,
                          payload, n);
 }
 
@@ -105,7 +102,7 @@ int main(int argc, char **argv)
     struct in_addr addr;
     char line[PROTO_MAX_MSG];
     size_t line_len = 0;
-    int hold_fd, eof = 0;
+    int hold_fd = 0;
 
     if (argc != 2) {
         fprintf(stderr, "использование: %s <локальный порт>\n", argv[0]);
@@ -125,7 +122,6 @@ int main(int argc, char **argv)
     memset(&sa, 0, sizeof sa);
     sa.sa_handler = on_signal;
     sigemptyset(&sa.sa_mask);
-    sa.sa_flags = 0;   // без SA_RESTART, чтобы системные вызовы прерывались
 
     sigaction(SIGINT, &sa, NULL);
     sigaction(SIGTERM, &sa, NULL);
@@ -143,7 +139,7 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    while (!g_stop && !eof) {
+    while (!g_stop) {
         struct pollfd p = { STDIN_FILENO, POLLIN, 0 };
         char chunk[512];
         ssize_t n;
@@ -168,7 +164,7 @@ int main(int argc, char **argv)
         if (n == 0) {   // EOF (Ctrl+D)
             if (line_len > 0)
                 handle_line(&ctx, line, line_len);
-            eof = 1;
+            g_stop = 1;
             break;
         }
 

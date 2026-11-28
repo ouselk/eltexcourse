@@ -115,14 +115,14 @@ static void handle_packet(int fd, session_table_t *t, const udp_packet_view_t *p
         fprintf(stderr, "Клиент %u %.*s\n", pkt->src_port, n, (const char *)reply);
         // отвечаем с порта сервера на ip:port клиента
         rawsock_send_udp(fd, pkt->src_ip, pkt->dst_port, pkt->src_port,
-                         reply, (size_t)n);
+                         reply, n);
     } else if (msg.type == MSG_CLOSE) {
         if (session_table_remove(t, pkt->src_ip, pkt->src_port))
             fprintf(stderr, "Клиент %u закрыл сессию\n", pkt->src_port);
     }
 }
 
-int main(void)
+int main()
 {
     uint8_t buf[2048];
     udp_packet_view_t pkt;

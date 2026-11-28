@@ -27,11 +27,11 @@ struct filter {
     int      has_sport;
     int      has_dport;
     int      has_any_port;
-    in_addr_t ip_src;      // в сетевом порядке байт
-    in_addr_t ip_dst;      
-    uint16_t sport;        // в хостовом порядке
-    uint16_t dport;
-    uint16_t any_port;
+    in_addr_t ip_src;      /* сетевой порядок */
+    in_addr_t ip_dst;      /* сетевой порядок */
+    uint16_t sport;        /* сетевой порядок */
+    uint16_t dport;        /* сетевой порядок */
+    uint16_t any_port;     /* сетевой порядок */
 };
 
 static int parse_port(const char *s, uint16_t *out)
@@ -40,7 +40,7 @@ static int parse_port(const char *s, uint16_t *out)
     long v = strtol(s, &end, 10);
     if (*s == '\0' || *end != '\0' || v < 0 || v > 65535)
         return -1;
-    *out = (uint16_t)v;
+    *out = htons((uint16_t)v);
     return 0;
 }
 
@@ -55,12 +55,12 @@ static int parse_filter_args(int argc, char **argv, struct filter *f)
             f->has_ip_dst = 1;
             f->ip_dst = inet_addr("255.255.255.255");
             f->has_sport = 1;
-            f->sport = 51000;
+            f->sport = htons(51000);
             f->has_dport = 1;
-            f->dport = 51000;
+            f->dport = htons(51000);
         } else if (strcmp(a, "dns") == 0) {
             f->has_any_port = 1;
-            f->any_port = 53;
+            f->any_port = htons(53);
         } else if (strncmp(a, "ip_src=", 7) == 0) {
             struct in_addr addr;
             if (inet_pton(AF_INET, a + 7, &addr) != 1) {
@@ -114,12 +114,12 @@ static void print_filter(const struct filter *f)
         printf("%sip_dst=%s", any++ ? " И " : "", buf);
     }
     if (f->has_sport)
-        printf("%ssrc_port=%u", any++ ? " И " : "", f->sport);
+        printf("%ssrc_port=%u", any++ ? " И " : "", ntohs(f->sport));
     if (f->has_dport)
-        printf("%sdst_port=%u", any++ ? " И " : "", f->dport);
+        printf("%sdst_port=%u", any++ ? " И " : "", ntohs(f->dport));
     if (f->has_any_port)
         printf("%s(src_port=%u ИЛИ dst_port=%u)", any++ ? " И " : "",
-               f->any_port, f->any_port);
+               ntohs(f->any_port), ntohs(f->any_port));
     if (!any)
         printf("нет (выводятся все пакеты)");
     printf("\n");
@@ -128,8 +128,8 @@ static void print_filter(const struct filter *f)
 static int filter_match(const struct filter *f, const struct iphdr *ip,
                         const struct udphdr *udp)
 {
-    uint16_t sp = ntohs(udp->source);
-    uint16_t dp = ntohs(udp->dest);
+    uint16_t sp = udp->source;
+    uint16_t dp = udp->dest;
 
     if (f->has_ip_src && ip->saddr != f->ip_src)
         return 0;
@@ -156,12 +156,12 @@ static void hex_dump(const unsigned char *data, size_t len)
             if (j == 7)
                 printf(" ");
         }
-     //   printf(" |");
+        printf(" |");
         for (size_t j = 0; j < 16 && i + j < len; j++) {
             unsigned char c = data[i + j];
             putchar((c >= 32 && c < 127) ? c : '.');
         }
-        printf("\n");
+        printf("|\n");
     }
 }
 
@@ -230,16 +230,15 @@ int main(int argc, char **argv)
             break;
         }
 
-        if ((size_t)n < sizeof(struct iphdr))
+        if (n < sizeof(struct iphdr))
             continue;
 
         struct iphdr *ip = (struct iphdr *)buf;
         size_t ip_len = ip->ihl * 4;
 
         if (ip_len < sizeof(struct iphdr) ||
-            (size_t)n < ip_len + sizeof(struct udphdr))
+            n < ip_len + sizeof(struct udphdr))
             continue;
-
         total++;
 
         struct udphdr *udp = (struct udphdr *)(buf + ip_len);
@@ -248,7 +247,7 @@ int main(int argc, char **argv)
             continue;
 
         const unsigned char *payload = buf + ip_len + sizeof(struct udphdr);
-        size_t payload_len = (size_t)n - ip_len - sizeof(struct udphdr);
+        size_t payload_len = n - ip_len - sizeof(struct udphdr);
 
         printf("==================== Packet #%lu (%zd bytes) ====================\n",
                ++shown, n);
@@ -259,17 +258,17 @@ int main(int argc, char **argv)
         if (payload_len > 0)
             hex_dump(payload, payload_len);
 
- //       printf("  [Raw packet: IP + UDP + data]\n");
-    //    hex_dump(buf, (size_t)n);
-   //     printf("\n");
+  //      printf("  [Raw packet: IP + UDP + data]\n");
+  //      hex_dump(buf, (size_t)n);
+ //       printf("\n");
         fflush(stdout);
     }
 
     clock_gettime(CLOCK_MONOTONIC, &t_end);
-    double elapsed = (double)(t_end.tv_sec - t_start.tv_sec) +
-                     (double)(t_end.tv_nsec - t_start.tv_nsec) / 1e9;
+    double elapsed = (t_end.tv_sec - t_start.tv_sec) +
+                     (t_end.tv_nsec - t_start.tv_nsec) / 1e9;
 
-    long secs = (long)elapsed;
+    long secs = elapsed;
     printf("\nПакетов принято: %lu, выведено (после фильтра): %lu\n", total, shown);
     printf("Время захвата: %.3f с (%02ld:%02ld:%02ld)\n", elapsed,
            secs / 3600, (secs / 60) % 60, secs % 60);
