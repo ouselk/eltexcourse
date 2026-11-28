@@ -1,3 +1,5 @@
+#define _POSIX_C_SOURCE 200809L
+
 #include "driver.h"
 #include "protocol.h"
 
@@ -13,7 +15,7 @@
 
 // ---------- время ----------
 
-static int64_t now_ms()
+static int64_t now_ms(void)
 {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -37,31 +39,30 @@ static int ms_to_sec_ceil(int64_t ms)
 // ---------- состояние ----------
 
 // флага занятости нет: статус всегда вычисляется из busy_until_ms и текущего времени
-
-static int64_t ds_remaining_ms(const driver_state_t *s, int64_t now)
+static int64_t remaining_ms(int64_t busy_until_ms, int64_t now)
 {
-    return s->busy_until_ms > now ? s->busy_until_ms - now : 0;
+    return busy_until_ms > now ? busy_until_ms - now : 0;
 }
 
-static bool ds_assign(driver_state_t *s, int sec, int64_t now)
+static bool assign(int64_t *busy_until_ms, int sec, int64_t now)
 {
-    if (ds_remaining_ms(s, now) > 0)
+    if (remaining_ms(*busy_until_ms, now) > 0)
         return false;
-    s->busy_until_ms = now + sec * 1000LL;
+    *busy_until_ms = now + sec * 1000LL;
     return true;
 }
 
 // ---------- процесс ----------
 
-static void driver_handle_msg(int sock, driver_state_t *s, const msg_t *m)
+static void driver_handle_msg(int sock, int64_t *busy_until_ms, const msg_t *m)
 {
     int64_t now = now_ms();
-    int64_t rem = ds_remaining_ms(s, now);
+    int64_t rem = remaining_ms(*busy_until_ms, now);
     msg_t reply = { MSG_REPLY_AVAILABLE, 0 };
 
     switch (m->type) {
     case MSG_SEND_TASK:
-        if (ds_assign(s, m->value, now)) {
+        if (assign(busy_until_ms, m->value, now)) {
             reply.type = MSG_REPLY_OK;
         } else {
             reply.type = MSG_REPLY_BUSY;
@@ -86,14 +87,14 @@ static void driver_handle_msg(int sock, driver_state_t *s, const msg_t *m)
 
 static void driver_main(int sock)
 {
-    driver_state_t st = { 0 };
+    int64_t busy_until_ms = 0;
 
     for (;;) {
         fd_set rfds;
         FD_ZERO(&rfds);
         FD_SET(sock, &rfds);
 
-        int64_t rem = ds_remaining_ms(&st, now_ms());
+        int64_t rem = remaining_ms(busy_until_ms, now_ms());
         int r;
         if (rem > 0) {
             // занят: спим до команды или до конца задачи
@@ -117,7 +118,7 @@ static void driver_main(int sock)
         // EOF или ошибка: CLI закрыл сокет или умер
         if (msg_recv(sock, &m) <= 0)
             _exit(0);
-        driver_handle_msg(sock, &st, &m);
+        driver_handle_msg(sock, &busy_until_ms, &m);
     }
 }
 
@@ -129,6 +130,7 @@ pid_t driver_spawn(int *parent_fd, const int *fds_to_close, size_t n)
         return -1;
     }
 
+    // чтобы буфер stdout не продублировался в ребенке
     fflush(stdout);
 
     pid_t pid = fork();
@@ -141,8 +143,7 @@ pid_t driver_spawn(int *parent_fd, const int *fds_to_close, size_t n)
 
     if (pid == 0) {
         // Ctrl-C должен останавливать только CLI
-        struct sigaction sa = { .sa_handler = SIG_IGN };
-        sigaction(SIGPIPE, &sa, NULL);
+        signal(SIGINT, SIG_IGN);
         close(sv[0]);
         // сокеты других driver'ов, иначе EOF у них не сработает
         for (size_t i = 0; i < n; i++)
