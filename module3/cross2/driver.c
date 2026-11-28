@@ -13,7 +13,7 @@
 
 // ---------- время ----------
 
-static int64_t now_ms(void)
+static int64_t now_ms()
 {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -132,7 +132,6 @@ pid_t driver_spawn(int *parent_fd, const int *fds_to_close, size_t n)
         return -1;
     }
 
-    // чтобы буфер stdout не продублировался в ребенке
     fflush(stdout);
 
     pid_t pid = fork();
@@ -145,7 +144,8 @@ pid_t driver_spawn(int *parent_fd, const int *fds_to_close, size_t n)
 
     if (pid == 0) {
         // Ctrl-C должен останавливать только CLI
-        signal(SIGINT, SIG_IGN);
+        struct sigaction sa = { .sa_handler = SIG_IGN };
+        sigaction(SIGPIPE, &sa, NULL);
         close(sv[0]);
         // сокеты других driver'ов, иначе EOF у них не сработает
         for (size_t i = 0; i < n; i++)

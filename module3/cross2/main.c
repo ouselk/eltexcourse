@@ -66,7 +66,7 @@ static size_t reg_fds(int *out)
     return nrecs;
 }
 
-static void reg_shutdown_all(void)
+static void reg_shutdown_all()
 {
     msg_t m = { MSG_SHUTDOWN, 0 };
 
@@ -263,13 +263,12 @@ static void handle_line(char *line)
     }
 }
 
-// читаем через read, а не fgets: буфер stdio мог бы прятать готовые строки от select
-static char inbuf[4096];
-static size_t inlen;
 
 // 1 продолжать, 0 выйти (EOF), -1 ошибка
 static int read_stdin(void)
 {
+    static char inbuf[4096];
+    static size_t inlen;
     ssize_t n = read(STDIN_FILENO, inbuf + inlen, sizeof inbuf - inlen - 1);
     if (n < 0)
         return errno == EINTR ? 1 : -1;
@@ -332,7 +331,6 @@ static void cli_loop(void)
             i++;
         }
 
-        // stdin последним: команды меняют реестр, а fd_set выше построен по старому
         if (FD_ISSET(STDIN_FILENO, &rfds) && read_stdin() <= 0)
             return;
     }
@@ -340,8 +338,8 @@ static void cli_loop(void)
 
 int main(void)
 {
-    // запись в закрытый сокет вернет EPIPE, а не убьет процесс
-    signal(SIGPIPE, SIG_IGN);
+    struct sigaction sa = { .sa_handler = SIG_IGN };
+    sigaction(SIGPIPE, &sa, NULL);
     cli_loop();
     printf("\n");
     reg_shutdown_all();
