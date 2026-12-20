@@ -7,7 +7,7 @@
 #include <linux/vt.h>
 #include <linux/console_struct.h>       /* For vc_cons */
 #include <linux/vt_kern.h>
-#include <linux/timer.h>
+#include <linux/workqueue.h>
 
 #include <linux/printk.h> 
 #include <linux/kobject.h> 
@@ -17,8 +17,8 @@
 
 MODULE_DESCRIPTION("Example module illustrating the use of Keyboard LEDs.");
 MODULE_LICENSE("GPL");
-struct timer_list my_timer;
-struct tty_driver *my_driver;
+static struct delayed_work my_work;
+static struct tty_driver *my_driver;
 static int _kbledstatus = 0;
 static int leds_code = 0;
 #define BLINK_DELAY   (HZ/5)
@@ -76,21 +76,18 @@ static void sys_exit (void)
         kobject_put(example_kobject);
 }
 
-static void my_timer_func(struct timer_list *ptr)
+static void my_work_func(struct work_struct *work)
 {
         int *pstatus = &_kbledstatus;
+        struct tty_struct *tty = vc_cons[fg_console].d->port.tty;
+
         if (*pstatus == leds_code)
                 *pstatus = RESTORE_LEDS;
         else
                 *pstatus = leds_code;
-        if (!my_driver)
-        {
-                return;
-        }
-        (my_driver->ops->ioctl) (vc_cons[fg_console].d->port.tty, KDSETLED,
-                            *pstatus);
-        my_timer.expires = jiffies + BLINK_DELAY;
-        add_timer(&my_timer);
+        if (tty)
+                (my_driver->ops->ioctl) (tty, KDSETLED, *pstatus);
+        schedule_delayed_work(&my_work, BLINK_DELAY);
 }
 static int __init kbleds_init(void)
 {
@@ -113,16 +110,14 @@ static int __init kbleds_init(void)
         /*
          * Set up the LED blink timer the first time
          */
-
-        timer_setup(&my_timer, my_timer_func, 0);
-        my_timer.expires = jiffies + BLINK_DELAY;
-        add_timer(&my_timer);
+        INIT_DELAYED_WORK(&my_work, my_work_func);
+        schedule_delayed_work(&my_work, BLINK_DELAY);
         return 0;
 }
 static void kbleds_cleanup(void)
 {
         printk(KERN_INFO "%s: kbleds: unloading...\n", MODULE_NAME_IN_SYSFS);
-        del_timer(&my_timer);
+        cancel_delayed_work_sync(&my_work);
         (my_driver->ops->ioctl) (vc_cons[fg_console].d->port.tty, KDSETLED,
                             RESTORE_LEDS);
 }
