@@ -69,7 +69,7 @@ static int create_new_proc_entry(void)
 	entry = proc_create(PROC_NAME, ACCESS_RIGHTS, NULL, &proc_fops);
 	if (!entry) {
 		kfree(msg);
-		return -ENOMEM;
+		return -EIO;
 	}
 	return 0;
 }
