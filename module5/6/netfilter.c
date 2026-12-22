@@ -26,9 +26,10 @@ static struct nf_hook_ops nfout;
 static unsigned int hook_func_out(void *priv, struct sk_buff *skb, const struct nf_hook_state *state)
 
 {
+
     struct iphdr *ip_header;
     unsigned int verdict = NF_ACCEPT;
-    int i;
+    int i =0;
 
     ip_header = (struct iphdr *)skb_network_header(skb);
 
@@ -42,7 +43,8 @@ static unsigned int hook_func_out(void *priv, struct sk_buff *skb, const struct 
     spin_unlock_bh(&blacklist_lock);
 
     if (verdict == NF_DROP)
-        prinkt(KERN_INFO "%s: dropped packet to %pI4\n", MODULE_NAME_IN_SYSFS, &ip_header->daddr);
+        pr_info_ratelimited("%s: dropped packet to %pI4\n",   // вместо printk, чтобы не забивался лог, если на заблокированный адрес 
+                    MODULE_NAME_IN_SYSFS, &ip_header->daddr); // будет много пакетов
     return verdict;
 }
 
@@ -63,10 +65,10 @@ static ssize_t foo_show(struct kobject *kobj, struct kobj_attribute *attr,
 
 static int update_list(const char *p, __be32 *list, int n)
 {
-        const char *end;
-        __be32 ip;
-        bool del;
-        int i;
+        const char *end = NULL;
+        __be32 ip =0;
+        bool del =0;
+        int i =0;
  
         if (sysfs_streq(p, "clear"))
             return 0;
@@ -107,11 +109,10 @@ static ssize_t foo_store(struct kobject *kobj, struct kobj_attribute *attr,
                       const char *buf, size_t count)
 {
         __be32 tmp[MAX_IPS];
-        int n;
  
         spin_lock_bh(&blacklist_lock);
         memcpy(tmp, blacklist, sizeof(tmp));
-        n = update_list(buf, tmp, blacklist_len);
+        int n = update_list(buf, tmp, blacklist_len);
         if (n >= 0)
         {
             memcpy(blacklist, tmp, sizeof(tmp));
