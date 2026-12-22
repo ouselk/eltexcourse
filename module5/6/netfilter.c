@@ -90,9 +90,9 @@ static int update_list(const char *p, __be32 *list, int n)
                 if (i < n) // если работаем на удаление и при этом ip найден - вставляем на его место ip из конца массива, а размер --
                     list[i] = list[--n];
                 else
-                    return -ENOKEY
+                    return -ENOKEY;
             }
-            else if (i == n)
+            else if (i == n) // если на добавление и при этом такого айпишника не найдено
             {
                 if (n >= MAX_IPS)
                     return -ENOSPC;
