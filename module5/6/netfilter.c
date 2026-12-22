@@ -42,7 +42,7 @@ static unsigned int hook_func_out(void *priv, struct sk_buff *skb, const struct 
     spin_unlock_bh(&blacklist_lock);
 
     if (verdict == NF_DROP)
-        pr_info_ratelimited("dropped packet to %pI4\n", &ip_header->daddr);
+        prinkt(KERN_INFO "%s: dropped packet to %pI4\n", MODULE_NAME_IN_SYSFS, &ip_header->daddr);
     return verdict;
 }
 
@@ -90,7 +90,7 @@ static int update_list(const char *p, __be32 *list, int n)
                 if (i < n) // если работаем на удаление и при этом ip найден - вставляем на его место ip из конца массива, а размер --
                     list[i] = list[--n];
                 else
-                    return -ENOKEY;
+                    return -ENOKEY; // ошибку больше используют в контексте криптографии, но более подходящего ничего не нашел
             }
             else if (i == n) // если на добавление и при этом такого айпишника не найдено
             {
@@ -153,7 +153,7 @@ static void sys_exit (void)
 
 static int __init init_main(void)
 {
-    int error;
+    int error = 0;
 
     error = sys_init();
     if (error)
